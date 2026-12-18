@@ -1,4 +1,5 @@
 import {
+  EventBusEmitOptions,
   InterceptorSubscriber,
   Message,
   Subscriber,
@@ -66,7 +67,7 @@ export interface IEventBusModuleService {
    */
   emit<T>(
     data: Message<T> | Message<T>[],
-    options?: Record<string, unknown>
+    options?: EventBusEmitOptions
   ): Promise<void>
 
   /**

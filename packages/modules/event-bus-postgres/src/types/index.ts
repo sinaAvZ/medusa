@@ -19,8 +19,13 @@ export type EventBusBackoff =
 /**
  * The emit options this provider reads. Others, such as BullMQ options, are
  * ignored with a warning.
+ *
+ * `orderingKey` delivers the events of a key one at a time, in the order the
+ * event bus received them. A grouped event joins its key when its group is
+ * released, and a retried dead letter when it is retried. An invalid key (not
+ * a non-empty string) is ignored with a warning.
  */
-export type EventBusPostgresEmitOptions = {
+export type EventBusPostgresEmitOptions = EventBusTypes.EventBusEmitOptions & {
   /**
    * How many times the event's subscribers are attempted before it becomes a
    * dead letter.
@@ -169,8 +174,9 @@ export type EventBusDeadLetter = {
  * An event queued by another event bus, imported with the progress it had
  * made. Its `options` are read as by `emit`: `attempts`, `backoff`,
  * `priority`, `internal`, `jobId` and `deduplication`, with the module's
- * `jobOptions` filling in what's missing. `delay` is ignored: `availableAt`
- * sets when the event is due.
+ * `jobOptions` filling in what's missing. `delay` and `orderingKey` are
+ * ignored: `availableAt` sets when the event is due, and imported events are
+ * not ordered.
  */
 export type ImportedEventBusMessage = Omit<
   EventBusTypes.ImportedEventBusMessage,

@@ -1,5 +1,17 @@
 # @medusajs/dashboard
 
+## 2.25.3
+
+### Patch Changes
+
+- [#16831](https://github.com/medusajs/medusa/pull/16831) [`33ca9c4`](https://github.com/medusajs/medusa/commit/33ca9c417b793915d431f29bde82982892437473) Thanks [@KevinLaucn](https://github.com/KevinLaucn)! - fix(dashboard): refine Simplified Chinese translations
+
+- Updated dependencies []:
+  - @medusajs/admin-shared@2.25.3
+  - @medusajs/js-sdk@2.25.3
+  - @medusajs/icons@2.25.3
+  - @medusajs/ui@4.3.10
+
 ## 2.25.2
 
 ### Patch Changes

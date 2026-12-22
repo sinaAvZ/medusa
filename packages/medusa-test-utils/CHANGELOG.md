@@ -1,5 +1,14 @@
 # Change Log
 
+## 2.25.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @medusajs/medusa@2.25.3
+  - @medusajs/core-flows@2.25.3
+  - @medusajs/framework@2.25.3
+
 ## 2.25.2
 
 ### Patch Changes

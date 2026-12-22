@@ -108,6 +108,8 @@ await fileModuleService.deleteAssets(asset.id)
 
 An asset can only be downloaded or deleted while the provider that stored its file is the configured one. Otherwise, these methods throw an error.
 
+If the files' URLs change, or you copy the files to another provider, use the `rewriteAssetUrlsWorkflow` or `transferAssetsWorkflow` from `@medusajs/medusa/core-flows`. They also update the product images and thumbnails that use the assets. To update only the assets, use the `relocateAssets` method.
+
 The `createFiles`, `retrieveFile`, and `deleteFiles` methods work with the provider directly, and don't store any record.
 
 ## Configuration

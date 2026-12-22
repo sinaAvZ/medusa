@@ -1,3 +1,4 @@
+import { AdminAsset } from "../../asset"
 import { AdminCollection } from "../../collection"
 import { AdminInventoryItem } from "../../inventory"
 import { AdminPrice } from "../../price-preference"
@@ -84,6 +85,13 @@ export interface AdminProductImage extends BaseProductImage {
    * The variants that the image is scoped to.
    */
   variants?: AdminProductVariant[] | null
+  /**
+   * The asset that stores the image's file, if the image was uploaded as an asset.
+   * It's only available when you request it in the `fields` query parameter.
+   *
+   * @since 2.26.0
+   */
+  asset?: AdminAsset | null
 }
 export interface AdminProductOptionValue extends BaseProductOptionValue {
   /**

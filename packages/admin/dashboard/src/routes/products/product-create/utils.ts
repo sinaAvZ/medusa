@@ -1,5 +1,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { castNumber } from "../../../lib/cast-number"
+import { toNewProductImage } from "../common/hooks/use-upload-product-media"
 import { ProductCreateSchemaType } from "./types"
 
 export const normalizeProductFormValues = (
@@ -11,7 +12,7 @@ export const normalizeProductFormValues = (
   const thumbnail = values.media?.find((media) => media.isThumbnail)?.url
   const images = values.media
     ?.filter((media) => !media.isThumbnail)
-    .map((media) => ({ url: media.url }))
+    .map(toNewProductImage)
 
   const options = values.options.filter((o) => o.title) // clean temp. values
 

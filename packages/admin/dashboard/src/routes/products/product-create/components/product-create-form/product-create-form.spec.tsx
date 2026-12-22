@@ -6,6 +6,8 @@ import { ProductCreateForm } from "./product-create-form"
 
 const mocks = vi.hoisted(() => ({
   uploadCreate: vi.fn(),
+  assetCreate: vi.fn(),
+  deniedPermissions: [] as string[],
   mutateAsync: vi.fn(),
   setError: vi.fn(),
   setTab: vi.fn(),
@@ -78,8 +80,16 @@ vi.mock("../../../../../lib/client", () => ({
   sdk: {
     admin: {
       upload: { create: mocks.uploadCreate },
+      asset: { create: mocks.assetCreate },
     },
   },
+}))
+
+vi.mock("../../../../../providers/permissions-provider", () => ({
+  usePermissions: () => ({
+    hasAllPermissions: (permissions: string[]) =>
+      permissions.every((p) => !mocks.deniedPermissions.includes(p)),
+  }),
 }))
 
 vi.mock("../../../../../providers/extension-provider", () => ({
@@ -93,10 +103,6 @@ vi.mock("../../../../../hooks/use-document-direction", () => ({
 vi.mock("../../constants", () => ({
   PRODUCT_CREATE_FORM_DEFAULTS: {},
   ProductCreateSchema: {},
-}))
-
-vi.mock("../../utils", () => ({
-  normalizeProductFormValues: (values: unknown) => values,
 }))
 
 vi.mock("../product-create-details-form", () => ({
@@ -123,6 +129,9 @@ const props = {
 
 const values = {
   title: "Shirt",
+  categories: [],
+  options: [],
+  variants: [],
   media: [
     {
       id: "media_1",
@@ -133,14 +142,23 @@ const values = {
   ],
 }
 
-const submit = async () => {
+const thumbnail = values.media[0]
+const otherMedia = ["media_2", "media_3"].map((id) => ({
+  ...thumbnail,
+  id,
+  url: `blob:${id}`,
+  isThumbnail: false,
+  file: new Blob([id], { type: "image/png" }),
+}))
+
+const submit = async (media = values.media) => {
   const element = ProductCreateForm(props) as ReactElement<{
     children: ReactElement<{
       onSubmit: (v: typeof values) => Promise<void>
     }>
   }>
 
-  await element.props.children.props.onSubmit(values)
+  await element.props.children.props.onSubmit({ ...values, media })
 }
 
 const findLoadingElements = (node: unknown): ReactElement[] => {
@@ -167,6 +185,7 @@ describe("ProductCreateForm", () => {
     vi.clearAllMocks()
     vi.stubGlobal("SubmitEvent", class {})
     mocks.isSubmitting = false
+    mocks.deniedPermissions = []
   })
 
   it("should show the save as draft and publish buttons as loading while the media is uploading", () => {
@@ -207,12 +226,49 @@ describe("ProductCreateForm", () => {
 
     expect(mocks.setError).not.toHaveBeenCalled()
     expect(mocks.mutateAsync).toHaveBeenCalledTimes(1)
-    expect(mocks.mutateAsync.mock.calls[0][0].media).toEqual([
-      {
-        id: "file_1",
-        url: "https://example.com/uploaded.png",
-        isThumbnail: true,
-      },
+    expect(mocks.mutateAsync.mock.calls[0][0]).toMatchObject({
+      thumbnail: "https://example.com/uploaded.png",
+      images: [],
+    })
+  })
+
+  it("should upload the media as assets, except for the thumbnail", async () => {
+    mocks.uploadCreate.mockResolvedValue({
+      files: [{ id: "file_1", url: "https://example.com/thumbnail.png" }],
+    })
+    mocks.assetCreate.mockResolvedValue({
+      assets: [
+        { id: "asset_1", url: "https://example.com/first.png" },
+        { id: "asset_2", url: "https://example.com/second.png" },
+      ],
+      active_provider_id: "local",
+    })
+
+    await submit([otherMedia[0], thumbnail, otherMedia[1]])
+
+    expect(mocks.uploadCreate).toHaveBeenCalledTimes(1)
+    expect(mocks.uploadCreate).toHaveBeenCalledWith({ files: [thumbnail.file] })
+    expect(mocks.assetCreate).toHaveBeenCalledTimes(1)
+    expect(mocks.assetCreate).toHaveBeenCalledWith({
+      files: otherMedia.map((m) => m.file),
+    })
+    expect(mocks.mutateAsync.mock.calls[0][0]).toMatchObject({
+      thumbnail: "https://example.com/thumbnail.png",
+      images: [{ asset_id: "asset_1" }, { asset_id: "asset_2" }],
+    })
+  })
+
+  it("should upload untracked files when the user can't create assets", async () => {
+    mocks.deniedPermissions = ["asset:create"]
+    mocks.uploadCreate.mockResolvedValue({
+      files: [{ id: "file_1", url: "https://example.com/uploaded.png" }],
+    })
+
+    await submit([otherMedia[0]])
+
+    expect(mocks.assetCreate).not.toHaveBeenCalled()
+    expect(mocks.mutateAsync.mock.calls[0][0].images).toEqual([
+      { url: "https://example.com/uploaded.png" },
     ])
   })
 })

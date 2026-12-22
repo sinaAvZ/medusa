@@ -1,4 +1,4 @@
-import { AdminFile, HttpTypes } from "@medusajs/types"
+import { HttpTypes } from "@medusajs/types"
 import { Button, ProgressStatus, ProgressTabs, toast } from "@medusajs/ui"
 import { useEffect, useMemo, useState } from "react"
 import { useWatch } from "react-hook-form"
@@ -12,6 +12,10 @@ import { useExtendableForm } from "../../../../../dashboard-app/forms/hooks"
 import { useCreateProduct } from "../../../../../hooks/api/products"
 import { sdk } from "../../../../../lib/client"
 import { useExtension } from "../../../../../providers/extension-provider"
+import {
+  UploadedProductMedia,
+  useUploadProductMedia,
+} from "../../../common/hooks/use-upload-product-media"
 import {
   PRODUCT_CREATE_FORM_DEFAULTS,
   ProductCreateSchema,
@@ -72,6 +76,7 @@ export const ProductCreateForm = ({
   })
 
   const { mutateAsync, isPending } = useCreateProduct()
+  const uploadProductMedia = useUploadProductMedia()
 
   const regionsCurrencyMap = useMemo(() => {
     if (!regions?.length) {
@@ -114,6 +119,7 @@ export const ProductCreateForm = ({
 
     let uploadedMedia: {
       id?: string
+      asset_id?: string
       url: string
       isThumbnail: boolean
       file: File
@@ -124,11 +130,13 @@ export const ProductCreateForm = ({
         const otherMediaReq = media.filter((m) => !m.isThumbnail)
 
         const fileReqs = [] as Promise<
-          (AdminFile & {
+          (UploadedProductMedia & {
             isThumbnail: boolean
           })[]
         >[]
         if (thumbnailReq) {
+          // Not uploaded as an asset: the thumbnail isn't one of the created product's images, so the asset
+          // would look unused and could be deleted while the product still shows it.
           fileReqs.push(
             sdk.admin.upload
               .create({ files: [thumbnailReq.file] })
@@ -137,16 +145,15 @@ export const ProductCreateForm = ({
         }
         if (otherMediaReq?.length) {
           fileReqs.push(
-            sdk.admin.upload
-              .create({
-                files: otherMediaReq.map((m) => m.file),
-              })
-              .then((r) => r.files.map((f) => ({ ...f, isThumbnail: false })))
+            uploadProductMedia(otherMediaReq.map((m) => m.file)).then((r) =>
+              r.map((f) => ({ ...f, isThumbnail: false }))
+            )
           )
         }
 
         uploadedMedia = (await Promise.all(fileReqs)).flat() as {
           id?: string
+          asset_id?: string
           url: string
           isThumbnail: boolean
           file: File

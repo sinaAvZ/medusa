@@ -6,6 +6,9 @@ import { EditProductMediaForm } from "./edit-product-media-form"
 
 const mocks = vi.hoisted(() => ({
   uploadCreate: vi.fn(),
+  assetCreate: vi.fn(),
+  promptToDeleteUnusedAssets: vi.fn(),
+  deniedPermissions: [] as string[],
   mutateAsync: vi.fn(),
   setError: vi.fn(),
   isSubmitting: false,
@@ -87,8 +90,20 @@ vi.mock("../../../../../lib/client", () => ({
   sdk: {
     admin: {
       upload: { create: mocks.uploadCreate },
+      asset: { create: mocks.assetCreate },
     },
   },
+}))
+
+vi.mock("../../../../../providers/permissions-provider", () => ({
+  usePermissions: () => ({
+    hasAllPermissions: (permissions: string[]) =>
+      permissions.every((p) => !mocks.deniedPermissions.includes(p)),
+  }),
+}))
+
+vi.mock("../../hooks/use-delete-unused-assets-prompt", () => ({
+  useDeleteUnusedAssetsPrompt: () => mocks.promptToDeleteUnusedAssets,
 }))
 
 vi.mock("../../../common/components/upload-media-form-item", () => ({
@@ -116,14 +131,14 @@ const media = [
   },
 ]
 
-const submit = async () => {
+const submit = async (values = media) => {
   const element = EditProductMediaForm({ product }) as ReactElement<{
     children: ReactElement<{
       onSubmit: (values: { media: typeof media }) => Promise<void>
     }>
   }>
 
-  await element.props.children.props.onSubmit({ media })
+  await element.props.children.props.onSubmit({ media: values })
 }
 
 const findSubmitButton = (node: unknown): ReactElement | undefined => {
@@ -157,6 +172,7 @@ describe("EditProductMediaForm", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.isSubmitting = false
+    mocks.deniedPermissions = []
   })
 
   it("should show the save button as loading while the media is uploading", () => {
@@ -171,13 +187,11 @@ describe("EditProductMediaForm", () => {
   })
 
   it("should not update the product and should show the server's error when the upload fails", async () => {
-    mocks.uploadCreate.mockRejectedValue(
-      new Error("SVG files are not allowed.")
-    )
+    mocks.assetCreate.mockRejectedValue(new Error("SVG files are not allowed."))
 
     await submit()
 
-    expect(mocks.uploadCreate).toHaveBeenCalledTimes(1)
+    expect(mocks.assetCreate).toHaveBeenCalledTimes(1)
     expect(mocks.setError).toHaveBeenCalledWith("media", {
       type: "invalid_file",
       message: "SVG files are not allowed.",
@@ -185,21 +199,89 @@ describe("EditProductMediaForm", () => {
     expect(mocks.mutateAsync).not.toHaveBeenCalled()
   })
 
-  it("should update the product with the uploaded file's url when the upload succeeds", async () => {
-    mocks.uploadCreate.mockResolvedValue({
-      files: [{ id: "file_1", url: "https://example.com/uploaded.png" }],
+  it("should upload new files as assets and keep the ids of existing images", async () => {
+    mocks.assetCreate.mockResolvedValue({
+      assets: [{ id: "asset_1", url: "https://example.com/uploaded.png" }],
+      active_provider_id: "local",
     })
 
     await submit()
 
     expect(mocks.setError).not.toHaveBeenCalled()
+    expect(mocks.assetCreate).toHaveBeenCalledWith({ files: [media[1].file] })
+    expect(mocks.uploadCreate).not.toHaveBeenCalled()
     expect(mocks.mutateAsync).toHaveBeenCalledTimes(1)
     expect(mocks.mutateAsync.mock.calls[0][0]).toEqual({
       images: [
         { id: "img_1", url: "https://example.com/existing.png" },
-        { id: "new_media", url: "https://example.com/uploaded.png" },
+        { asset_id: "asset_1" },
       ],
       thumbnail: "https://example.com/existing.png",
     })
+  })
+
+  it("should map uploaded assets to their entries and use the asset's url as the thumbnail", async () => {
+    mocks.assetCreate.mockResolvedValue({
+      assets: [
+        { id: "asset_1", url: "https://example.com/first.png" },
+        { id: "asset_2", url: "https://example.com/second.png" },
+      ],
+      active_provider_id: "local",
+    })
+
+    await submit([
+      { ...media[1], id: "new_1" },
+      { ...media[0], isThumbnail: false },
+      { ...media[1], id: "new_2", isThumbnail: true },
+    ])
+
+    expect(mocks.mutateAsync.mock.calls[0][0]).toEqual({
+      images: [
+        { asset_id: "asset_1" },
+        { id: "img_1", url: "https://example.com/existing.png" },
+        { asset_id: "asset_2" },
+      ],
+      thumbnail: "https://example.com/second.png",
+    })
+  })
+
+  it.each(["asset:create", "asset:read"])(
+    "should upload untracked files when the user doesn't have %s",
+    async (permission) => {
+      mocks.deniedPermissions = [permission]
+      mocks.uploadCreate.mockResolvedValue({
+        files: [{ id: "file_1", url: "https://example.com/uploaded.png" }],
+      })
+
+      await submit()
+
+      expect(mocks.assetCreate).not.toHaveBeenCalled()
+      expect(mocks.mutateAsync.mock.calls[0][0]).toEqual({
+        images: [
+          { id: "img_1", url: "https://example.com/existing.png" },
+          { url: "https://example.com/uploaded.png" },
+        ],
+        thumbnail: "https://example.com/existing.png",
+      })
+    }
+  )
+
+  it("should offer to delete the files of the removed images after the update", async () => {
+    await submit([])
+
+    expect(mocks.promptToDeleteUnusedAssets).toHaveBeenCalledWith(
+      product.images
+    )
+    expect(mocks.mutateAsync.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.promptToDeleteUnusedAssets.mock.invocationCallOrder[0]
+    )
+  })
+
+  it("should not offer to delete files when the update fails", async () => {
+    mocks.mutateAsync.mockRejectedValueOnce(new Error("Update failed"))
+
+    await expect(submit([])).rejects.toThrow("Update failed")
+
+    expect(mocks.promptToDeleteUnusedAssets).not.toHaveBeenCalled()
   })
 })

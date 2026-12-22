@@ -15593,6 +15593,9 @@
             "file": {
               "type": "string"
             },
+            "asset": {
+              "type": "string"
+            },
             "audit_log": {
               "type": "string"
             },
@@ -15702,6 +15705,7 @@
             "fulfillment_set",
             "service_zone",
             "file",
+            "asset",
             "audit_log",
             "notification",
             "workflow_execution",

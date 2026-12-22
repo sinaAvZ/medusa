@@ -246,6 +246,7 @@ export const CORE_POLICY_RESOURCES = [
   "service_zone",
 
   // System
+  "asset",
   "audit_log",
   "file",
   "notification",

@@ -109,6 +109,7 @@ export const PERMISSION_GROUPS: { id: string; resources: string[] }[] = [
   {
     id: "system",
     resources: [
+      "asset",
       "audit_log",
       "file",
       "notification",

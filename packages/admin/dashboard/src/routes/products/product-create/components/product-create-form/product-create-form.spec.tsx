@@ -151,10 +151,23 @@ const otherMedia = ["media_2", "media_3"].map((id) => ({
   file: new Blob([id], { type: "image/png" }),
 }))
 
-const submit = async (media = values.media) => {
+const pickedMedia = ["asset_1", "asset_2"].map((id) => ({
+  id,
+  url: `https://example.com/${id}.png`,
+  asset_id: id,
+  isThumbnail: false,
+  file: null,
+}))
+
+const submit = async (
+  media: (Omit<typeof thumbnail, "file"> & {
+    file: Blob | null
+    asset_id?: string
+  })[] = values.media
+) => {
   const element = ProductCreateForm(props) as ReactElement<{
     children: ReactElement<{
-      onSubmit: (v: typeof values) => Promise<void>
+      onSubmit: (v: object) => Promise<void>
     }>
   }>
 
@@ -256,6 +269,36 @@ describe("ProductCreateForm", () => {
       thumbnail: "https://example.com/thumbnail.png",
       images: [{ asset_id: "asset_1" }, { asset_id: "asset_2" }],
     })
+  })
+
+  it("should send picked assets by their ID without uploading them", async () => {
+    await submit([pickedMedia[0], { ...pickedMedia[1], isThumbnail: true }])
+
+    expect(mocks.assetCreate).not.toHaveBeenCalled()
+    expect(mocks.uploadCreate).not.toHaveBeenCalled()
+    // The thumbnail stays an image, so that its asset is linked to the product.
+    expect(mocks.mutateAsync.mock.calls[0][0]).toMatchObject({
+      thumbnail: "https://example.com/asset_2.png",
+      images: [{ asset_id: "asset_1" }, { asset_id: "asset_2" }],
+    })
+  })
+
+  it("should keep the order of picked assets and uploaded files", async () => {
+    mocks.assetCreate.mockResolvedValue({
+      assets: [{ id: "asset_new", url: "https://example.com/new.png" }],
+      active_provider_id: "local",
+    })
+
+    await submit([pickedMedia[0], otherMedia[0], pickedMedia[1]])
+
+    expect(mocks.assetCreate).toHaveBeenCalledWith({
+      files: [otherMedia[0].file],
+    })
+    expect(mocks.mutateAsync.mock.calls[0][0].images).toEqual([
+      { asset_id: "asset_1" },
+      { asset_id: "asset_new" },
+      { asset_id: "asset_2" },
+    ])
   })
 
   it("should upload untracked files when the user can't create assets", async () => {

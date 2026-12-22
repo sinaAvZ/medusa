@@ -392,6 +392,45 @@ medusaIntegrationTestRunner({
       })
     })
 
+    describe("GET /admin/assets/:id with the products that use the asset", () => {
+      it("expands the linked product images and their products", async () => {
+        const asset = await createAsset()
+        const { product } = (
+          await api.post(
+            "/admin/products",
+            {
+              title: "Shirt",
+              options: [{ title: "size", values: ["large"] }],
+              images: [{ asset_id: asset.id }],
+            },
+            adminHeaders
+          )
+        ).data
+
+        const response = await api.get(
+          `/admin/assets/${asset.id}?fields=*product_images,%2Bproduct_images.product.id,%2Bproduct_images.product.title,%2Bproduct_images.product.thumbnail`,
+          adminHeaders
+        )
+
+        expect(response.status).toEqual(200)
+        expect(response.data.asset).toEqual(
+          expect.objectContaining({
+            id: asset.id,
+            url: asset.url,
+            product_images: [
+              expect.objectContaining({
+                id: product.images[0].id,
+                product: expect.objectContaining({
+                  id: product.id,
+                  title: "Shirt",
+                }),
+              }),
+            ],
+          })
+        )
+      })
+    })
+
     describe("GET /admin/assets/:id/usages", () => {
       it("returns an empty list for an asset without links", async () => {
         const asset = await createAsset()

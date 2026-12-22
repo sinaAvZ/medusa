@@ -31,6 +31,7 @@ import { useFieldArray, UseFormReturn } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { ActionMenu } from "../../../../../../../components/common/action-menu"
 import { formatFileSize } from "../../../../../../../lib/format-file-size"
+import { AssetPicker } from "../../../../../common/components/asset-picker"
 import { UploadMediaFormItem } from "../../../../../common/components/upload-media-form-item"
 import { ProductCreateSchemaType } from "../../../../types"
 import { PermissionGuard } from "../../../../../../../components/common/permission-guard"
@@ -124,6 +125,7 @@ export const ProductCreateMediaSection = ({
       <PermissionGuard permission="file:create">
         <UploadMediaFormItem form={form} append={append} showHint={false} />
       </PermissionGuard>
+      <AssetPicker media={fields} append={append} />
       <DndContext
         sensors={sensors}
         onDragEnd={handleDragEnd}
@@ -162,7 +164,9 @@ type MediaField = {
   isThumbnail: boolean
   url: string
   id?: string | undefined
-  file?: File
+  file?: File | null
+  asset_id?: string
+  filename?: string
   field_id: string
 }
 
@@ -191,7 +195,7 @@ const MediaItem = ({ field, onDelete, onMakeThumbnail }: MediaItemProps) => {
     transition,
   }
 
-  if (!field.file) {
+  if (!field.file && !field.asset_id) {
     return null
   }
 
@@ -219,7 +223,7 @@ const MediaItem = ({ field, onDelete, onMakeThumbnail }: MediaItemProps) => {
           </div>
           <div className="flex flex-col">
             <Text size="small" leading="compact">
-              {field.file.name}
+              {field.file?.name ?? field.filename}
             </Text>
             <div className="flex items-center gap-x-1">
               {field.isThumbnail && <ThumbnailBadge />}
@@ -228,7 +232,7 @@ const MediaItem = ({ field, onDelete, onMakeThumbnail }: MediaItemProps) => {
                 leading="compact"
                 className="text-ui-fg-subtle"
               >
-                {formatFileSize(field.file.size)}
+                {field.file && formatFileSize(field.file.size)}
               </Text>
             </div>
           </div>
@@ -287,7 +291,7 @@ const MediaGridItemOverlay = ({ field }: { field: MediaField }) => {
           </div>
           <div className="flex flex-col">
             <Text size="small" leading="compact">
-              {field.file?.name}
+              {field.file?.name ?? field.filename}
             </Text>
             <div className="flex items-center gap-x-1">
               {field.isThumbnail && <ThumbnailBadge />}
@@ -296,7 +300,7 @@ const MediaGridItemOverlay = ({ field }: { field: MediaField }) => {
                 leading="compact"
                 className="text-ui-fg-subtle"
               >
-                {formatFileSize(field.file?.size ?? 0)}
+                {field.file && formatFileSize(field.file.size)}
               </Text>
             </div>
           </div>

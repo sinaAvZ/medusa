@@ -106,6 +106,10 @@ vi.mock("../../hooks/use-delete-unused-assets-prompt", () => ({
   useDeleteUnusedAssetsPrompt: () => mocks.promptToDeleteUnusedAssets,
 }))
 
+vi.mock("../../../common/components/asset-picker", () => ({
+  AssetPicker: vi.fn(),
+}))
+
 vi.mock("../../../common/components/upload-media-form-item", () => ({
   UploadMediaFormItem: vi.fn(),
 }))
@@ -131,7 +135,20 @@ const media = [
   },
 ]
 
-const submit = async (values = media) => {
+const pickedMedia = {
+  id: "asset_picked",
+  url: "https://example.com/picked.png",
+  asset_id: "asset_picked",
+  isThumbnail: false,
+  file: null,
+}
+
+const submit = async (
+  values: (Omit<(typeof media)[number], "file"> & {
+    file: Blob | null
+    asset_id?: string
+  })[] = media
+) => {
   const element = EditProductMediaForm({ product }) as ReactElement<{
     children: ReactElement<{
       onSubmit: (values: { media: typeof media }) => Promise<void>
@@ -243,6 +260,31 @@ describe("EditProductMediaForm", () => {
       ],
       thumbnail: "https://example.com/second.png",
     })
+  })
+
+  it("should send picked assets by their ID without uploading them", async () => {
+    await submit([
+      { ...media[0], asset_id: "asset_existing", isThumbnail: false },
+      { ...pickedMedia, isThumbnail: true },
+    ])
+
+    expect(mocks.assetCreate).not.toHaveBeenCalled()
+    expect(mocks.uploadCreate).not.toHaveBeenCalled()
+    expect(mocks.mutateAsync.mock.calls[0][0]).toEqual({
+      images: [
+        { id: "img_1", url: "https://example.com/existing.png" },
+        { asset_id: "asset_picked" },
+      ],
+      thumbnail: "https://example.com/picked.png",
+    })
+  })
+
+  it("should not send the generated ID of a thumbnail that isn't one of the images", async () => {
+    await submit([{ ...media[0], id: "generated" }])
+
+    expect(mocks.mutateAsync.mock.calls[0][0].images).toEqual([
+      { url: "https://example.com/existing.png" },
+    ])
   })
 
   it.each(["asset:create", "asset:read"])(

@@ -12,10 +12,7 @@ import { useExtendableForm } from "../../../../../dashboard-app/forms/hooks"
 import { useCreateProduct } from "../../../../../hooks/api/products"
 import { sdk } from "../../../../../lib/client"
 import { useExtension } from "../../../../../providers/extension-provider"
-import {
-  UploadedProductMedia,
-  useUploadProductMedia,
-} from "../../../common/hooks/use-upload-product-media"
+import { useUploadProductMedia } from "../../../common/hooks/use-upload-product-media"
 import {
   PRODUCT_CREATE_FORM_DEFAULTS,
   ProductCreateSchema,
@@ -117,48 +114,33 @@ export const ProductCreateForm = ({
     const media = values.media || []
     const payload = { ...values, media: undefined }
 
-    let uploadedMedia: {
-      id?: string
-      asset_id?: string
-      url: string
-      isThumbnail: boolean
-      file: File
-    }[] = []
+    // Picked assets don't have a file to upload.
+    const thumbnailToUpload = media.find((m) => m.isThumbnail && m.file)
+    const imagesToUpload = media.filter((m) => !m.isThumbnail && m.file)
+
+    let uploadedMedia: typeof media
     try {
-      if (media.length) {
-        const thumbnailReq = media.find((m) => m.isThumbnail)
-        const otherMediaReq = media.filter((m) => !m.isThumbnail)
+      const [thumbnailUploads, imageUploads] = await Promise.all([
+        // Not uploaded as an asset: the thumbnail isn't one of the created product's images, so the asset
+        // would look unused and could be deleted while the product still shows it.
+        thumbnailToUpload
+          ? sdk.admin.upload
+              .create({ files: [thumbnailToUpload.file] })
+              .then((r) => r.files)
+          : [],
+        imagesToUpload.length
+          ? uploadProductMedia(imagesToUpload.map((m) => m.file))
+          : [],
+      ])
 
-        const fileReqs = [] as Promise<
-          (UploadedProductMedia & {
-            isThumbnail: boolean
-          })[]
-        >[]
-        if (thumbnailReq) {
-          // Not uploaded as an asset: the thumbnail isn't one of the created product's images, so the asset
-          // would look unused and could be deleted while the product still shows it.
-          fileReqs.push(
-            sdk.admin.upload
-              .create({ files: [thumbnailReq.file] })
-              .then((r) => r.files.map((f) => ({ ...f, isThumbnail: true })))
-          )
-        }
-        if (otherMediaReq?.length) {
-          fileReqs.push(
-            uploadProductMedia(otherMediaReq.map((m) => m.file)).then((r) =>
-              r.map((f) => ({ ...f, isThumbnail: false }))
-            )
-          )
+      uploadedMedia = media.map((entry) => {
+        if (entry === thumbnailToUpload) {
+          return { ...entry, url: thumbnailUploads[0].url }
         }
 
-        uploadedMedia = (await Promise.all(fileReqs)).flat() as {
-          id?: string
-          asset_id?: string
-          url: string
-          isThumbnail: boolean
-          file: File
-        }[]
-      }
+        const index = imagesToUpload.indexOf(entry)
+        return index > -1 ? { ...entry, ...imageUploads[index] } : entry
+      })
     } catch (error) {
       form.setError("media", {
         type: "invalid_file",

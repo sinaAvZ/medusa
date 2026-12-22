@@ -126,3 +126,25 @@ describe("SettingsLayout audit logs item", () => {
     expect(renderSettingsNav()).not.toContain("/settings/audit-logs")
   })
 })
+
+describe("SettingsLayout assets item", () => {
+  afterEach(() => {
+    mocks.installedModules = []
+    mocks.permissions = []
+  })
+
+  it("is shown after product tags when the user can read assets", () => {
+    const nav = renderSettingsNav()
+
+    expect(nav.indexOf("/settings/assets")).toBe(
+      nav.indexOf("/settings/product-tags") + 1
+    )
+  })
+
+  it("is hidden when the user can't read assets", () => {
+    mocks.installedModules = ["rbac"]
+    mocks.permissions = ["product_tag:read"]
+
+    expect(renderSettingsNav()).toEqual(["/settings/product-tags"])
+  })
+})

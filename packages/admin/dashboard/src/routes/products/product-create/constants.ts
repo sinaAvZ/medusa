@@ -9,6 +9,7 @@ export const MediaSchema = z.object({
   isThumbnail: z.boolean(),
   file: z.any().nullable(), // File
   asset_id: z.string().optional(),
+  filename: z.string().optional(), // Set for picked assets, which don't have a `file`
 })
 
 const ProductCreateVariantSchema = z.object({

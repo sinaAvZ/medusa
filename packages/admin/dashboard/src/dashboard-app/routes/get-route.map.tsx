@@ -2243,6 +2243,62 @@ export function getRouteMap({
               ],
             },
             {
+              path: "assets",
+              errorElement: <ErrorBoundary />,
+              element: (
+                <PermissionsRequirementsProvider>
+                  <RoutePermissionGuard />
+                </PermissionsRequirementsProvider>
+              ),
+              handle: {
+                breadcrumb: () => t("assets.domain"),
+                permissions: "asset:read",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/assets/asset-list"),
+                  children: [
+                    {
+                      path: "create",
+                      lazy: () => import("../../routes/assets/asset-create"),
+                      handle: { permissions: "asset:create" },
+                    },
+                  ],
+                },
+                {
+                  path: ":id",
+                  lazy: async () => {
+                    const { Component, Breadcrumb, loader, seo } =
+                      await import("../../routes/assets/asset-detail")
+
+                    return {
+                      Component,
+                      loader,
+                      handle: {
+                        breadcrumb: (
+                          match: UIMatch<HttpTypes.AdminAssetResponse>
+                        ) => <Breadcrumb {...match} />,
+                        seo,
+                      },
+                    }
+                  },
+                  children: [
+                    {
+                      path: "edit",
+                      lazy: () => import("../../routes/assets/asset-edit"),
+                      handle: { permissions: "asset:update" },
+                    },
+                    {
+                      path: "metadata/edit",
+                      lazy: () => import("../../routes/assets/asset-metadata"),
+                      handle: { permissions: "asset:update" },
+                    },
+                  ],
+                },
+              ],
+            },
+            {
               path: "workflows",
               errorElement: <ErrorBoundary />,
               element: (

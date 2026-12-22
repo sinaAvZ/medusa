@@ -35,6 +35,7 @@ import {
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useUpdateProduct } from "../../../../../hooks/api/products"
+import { AssetPicker } from "../../../common/components/asset-picker"
 import { UploadMediaFormItem } from "../../../common/components/upload-media-form-item"
 import {
   toNewProductImage,
@@ -138,14 +139,15 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
       return entry
     })
 
+    const existingImageIds = new Set(product.images?.map((image) => image.id))
     const thumbnail = withUpdatedUrls.find((m) => m.isThumbnail)?.url
 
     await mutateAsync(
       {
         images: withUpdatedUrls.map((entry) => {
-          return entry.file
-            ? toNewProductImage(entry)
-            : { id: entry.id, url: entry.url }
+          return entry.id && existingImageIds.has(entry.id)
+            ? { id: entry.id, url: entry.url }
+            : toNewProductImage(entry)
         }),
         thumbnail: thumbnail || null,
       },
@@ -273,9 +275,17 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
                 </div>
               </div>
             </DndContext>
-            <PermissionGuard permission="file:create">
-              <div className="overflow-auto border-b bg-ui-bg-base px-6 py-4 lg:border-b-0 lg:border-l">
-                <UploadMediaFormItem form={form} append={append} />
+            <PermissionGuard permissions={["file:create", "asset:read"]}>
+              <div className="flex flex-col gap-y-2 overflow-auto border-b bg-ui-bg-base px-6 py-4 lg:border-b-0 lg:border-l">
+                <PermissionGuard permission="file:create">
+                  <UploadMediaFormItem form={form} append={append} />
+                </PermissionGuard>
+                <AssetPicker
+                  media={fields}
+                  append={append}
+                  // The selection's keyboard shortcuts would still work while the picker is open.
+                  onOpenChange={() => setSelection({})}
+                />
               </div>
             </PermissionGuard>
           </div>
@@ -336,6 +346,7 @@ const getDefaultValues = (
       url: image.url!,
       isThumbnail: image.url === thumbnail,
       file: null,
+      asset_id: image.asset?.id,
     })) || []
 
   if (thumbnail && !media.some((mediaItem) => mediaItem.url === thumbnail)) {

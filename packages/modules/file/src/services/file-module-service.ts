@@ -1,27 +1,69 @@
 import {
   Context,
   CreateFileDTO,
+  DAL,
   FileDTO,
   FileTypes,
   FilterableFileProps,
   FindConfig,
   GetUploadFileUrlDTO,
+  InferEntityType,
+  Logger,
   ModuleJoinerConfig,
+  ModulesSdkTypes,
   UploadFileUrlDTO,
 } from "@medusajs/framework/types"
 import type { Readable, Writable } from "stream"
 
-import { MedusaError } from "@medusajs/framework/utils"
+import {
+  EmitEvents,
+  InjectManager,
+  MedusaContext,
+  MedusaError,
+  MedusaService,
+  promiseAll,
+  removeUndefined,
+} from "@medusajs/framework/utils"
+import { Asset } from "@models"
 import { joinerConfig } from "../joiner-config"
 import FileProviderService from "./file-provider-service"
 
 type InjectedDependencies = {
+  logger?: Logger
+  baseRepository: DAL.RepositoryService
+  assetService: ModulesSdkTypes.IMedusaInternalService<typeof Asset>
   fileProviderService: FileProviderService
 }
 
-export default class FileModuleService implements FileTypes.IFileModuleService {
+type StoredAsset = Pick<
+  InferEntityType<typeof Asset>,
+  "id" | "file_id" | "provider_id"
+>
+
+export default class FileModuleService
+  extends MedusaService<{
+    Asset: { dto: FileTypes.AssetDTO }
+  }>({ Asset })
+  implements FileTypes.IFileModuleService
+{
+  protected readonly logger_?: Logger
+  protected baseRepository_: DAL.RepositoryService
+  protected readonly assetService_: ModulesSdkTypes.IMedusaInternalService<
+    typeof Asset
+  >
   protected readonly fileProviderService_: FileProviderService
-  constructor({ fileProviderService }: InjectedDependencies) {
+
+  constructor({
+    logger,
+    baseRepository,
+    assetService,
+    fileProviderService,
+  }: InjectedDependencies) {
+    // @ts-ignore
+    super(...arguments)
+    this.logger_ = logger
+    this.baseRepository_ = baseRepository
+    this.assetService_ = assetService
     this.fileProviderService_ = fileProviderService
   }
 
@@ -31,6 +73,10 @@ export default class FileModuleService implements FileTypes.IFileModuleService {
 
   getProvider() {
     return this.fileProviderService_
+  }
+
+  getActiveProviderId(): string {
+    return this.fileProviderService_.getIdentifier()
   }
 
   createFiles(
@@ -192,5 +238,214 @@ export default class FileModuleService implements FileTypes.IFileModuleService {
     fileKey: string
   }> {
     return this.fileProviderService_.getUploadStream(data)
+  }
+
+  // @ts-expect-error
+  createAssets(
+    data: FileTypes.CreateAssetDTO[],
+    sharedContext?: Context
+  ): Promise<FileTypes.AssetDTO[]>
+  // @ts-expect-error
+  createAssets(
+    data: FileTypes.CreateAssetDTO,
+    sharedContext?: Context
+  ): Promise<FileTypes.AssetDTO>
+
+  @InjectManager()
+  @EmitEvents()
+  // @ts-expect-error
+  async createAssets(
+    data: FileTypes.CreateAssetDTO | FileTypes.CreateAssetDTO[],
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<FileTypes.AssetDTO | FileTypes.AssetDTO[]> {
+    const input = Array.isArray(data) ? data : [data]
+
+    const assets = await this.createAssets_(input, sharedContext)
+    const serialized =
+      await this.baseRepository_.serialize<FileTypes.AssetDTO[]>(assets)
+
+    return Array.isArray(data) ? serialized : serialized[0]
+  }
+
+  protected async createAssets_(
+    data: FileTypes.CreateAssetDTO[],
+    sharedContext: Context
+  ): Promise<InferEntityType<typeof Asset>[]> {
+    const uploadedKeys: string[] = []
+
+    try {
+      // Waits for every upload to settle, so that a failed one doesn't leave others untracked.
+      const toCreate = await promiseAll(
+        data.map(async (asset) => {
+          // Providers treat a missing access as private, whereas assets are public by default.
+          const access = asset.access ?? "public"
+
+          const file = await this.fileProviderService_.upload({
+            filename: asset.filename,
+            mimeType: asset.mime_type,
+            content: asset.content,
+            access,
+          })
+          uploadedKeys.push(file.key)
+
+          return {
+            file_id: file.key,
+            provider_id: this.getActiveProviderId(),
+            url: file.url,
+            filename: asset.filename,
+            mime_type: asset.mime_type,
+            size: Buffer.from(asset.content, "base64").byteLength,
+            access,
+            alt_text: asset.alt_text,
+            metadata: asset.metadata,
+          }
+        })
+      )
+
+      return await this.assetService_.create(toCreate, sharedContext)
+    } catch (error) {
+      await this.deleteUploadedFiles_(uploadedKeys)
+      throw error
+    }
+  }
+
+  /**
+   * Best-effort removal of files whose assets couldn't be created. It never throws, so that
+   * the original error is the one that surfaces.
+   */
+  protected async deleteUploadedFiles_(keys: string[]): Promise<void> {
+    if (!keys.length) {
+      return
+    }
+
+    try {
+      // A provider may return the key of an existing file (for example, if it uses the filename as
+      // the key), and that file must outlive the failed creation. The lookup uses its own context,
+      // since the caller's transaction may be aborted. If it fails, no asset is known to own the keys.
+      const owned = await this.assetService_
+        .list(
+          { provider_id: this.getActiveProviderId(), file_id: keys },
+          { select: ["file_id"], withDeleted: true }
+        )
+        .catch(() => [])
+      const ownedKeys = new Set(owned.map((asset) => asset.file_id))
+      const orphanedKeys = keys.filter((key) => !ownedKeys.has(key))
+
+      if (orphanedKeys.length) {
+        await this.fileProviderService_.delete(
+          orphanedKeys.map((fileKey) => ({ fileKey }))
+        )
+      }
+    } catch (error) {
+      this.logger_?.error(
+        `Failed to delete uploaded files after their assets couldn't be created: ${keys.join(
+          ", "
+        )}. ${error.message}`
+      )
+    }
+  }
+
+  // @ts-expect-error
+  updateAssets(
+    data: FileTypes.UpdateAssetDTO[],
+    sharedContext?: Context
+  ): Promise<FileTypes.AssetDTO[]>
+  // @ts-expect-error
+  updateAssets(
+    data: FileTypes.UpdateAssetDTO,
+    sharedContext?: Context
+  ): Promise<FileTypes.AssetDTO>
+
+  @InjectManager()
+  @EmitEvents()
+  // @ts-expect-error
+  async updateAssets(
+    data: FileTypes.UpdateAssetDTO | FileTypes.UpdateAssetDTO[],
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<FileTypes.AssetDTO | FileTypes.AssetDTO[]> {
+    const input = Array.isArray(data) ? data : [data]
+
+    // The other attributes describe the stored file, so they're dropped if passed.
+    const toUpdate = input.map(({ id, filename, alt_text, metadata }) =>
+      removeUndefined({ id, filename, alt_text, metadata })
+    )
+
+    const assets = await this.assetService_.update(toUpdate, sharedContext)
+    const serialized =
+      await this.baseRepository_.serialize<FileTypes.AssetDTO[]>(assets)
+
+    return Array.isArray(data) ? serialized : serialized[0]
+  }
+
+  @InjectManager()
+  @EmitEvents()
+  // @ts-expect-error
+  async deleteAssets(
+    ids: string | string[],
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    const assets = await this.assetService_.list(
+      { id: Array.isArray(ids) ? ids : [ids] },
+      { select: ["id", "file_id", "provider_id"] },
+      sharedContext
+    )
+
+    if (!assets.length) {
+      return
+    }
+
+    this.validateActiveProvider_(assets)
+
+    // The files are deleted first, so that the assets remain and the deletion can be retried if it fails.
+    await this.fileProviderService_.delete(
+      assets.map((asset) => ({ fileKey: asset.file_id }))
+    )
+
+    await this.assetService_.delete(
+      assets.map((asset) => asset.id),
+      sharedContext
+    )
+  }
+
+  @InjectManager()
+  async retrieveAssetDownloadUrl(
+    id: string,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<string> {
+    const asset = await this.assetService_.retrieve(
+      id,
+      { select: ["id", "file_id", "provider_id"] },
+      sharedContext
+    )
+
+    this.validateActiveProvider_([asset])
+
+    return await this.fileProviderService_.getPresignedDownloadUrl({
+      fileKey: asset.file_id,
+    })
+  }
+
+  /**
+   * The module has access only to the files of its configured provider, so a file
+   * stored by another provider can't be downloaded or deleted.
+   */
+  protected validateActiveProvider_(assets: StoredAsset[]): void {
+    const activeProviderId = this.getActiveProviderId()
+    const mismatched = assets.filter(
+      (asset) => asset.provider_id !== activeProviderId
+    )
+
+    if (!mismatched.length) {
+      return
+    }
+
+    const details = mismatched
+      .map((asset) => `${asset.id} (stored by ${asset.provider_id})`)
+      .join(", ")
+
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `The active file provider is ${activeProviderId}, so it can't access the files of the following assets: ${details}`
+    )
   }
 }

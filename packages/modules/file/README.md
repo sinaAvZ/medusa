@@ -86,6 +86,30 @@ module.exports = defineConfig({
 })
 ```
 
+### Assets
+
+Use assets for files that you want to keep track of. The module stores a record of each file in its `Asset` data model, which you can list, update, and link to other data models:
+
+```ts
+const fileModuleService = container.resolve(Modules.FILE)
+
+const asset = await fileModuleService.createAssets({
+  filename: "shirt.png",
+  mime_type: "image/png",
+  content, // base64 string
+  alt_text: "A red shirt",
+})
+
+const url = await fileModuleService.retrieveAssetDownloadUrl(asset.id)
+
+// Permanently deletes both the file and its record
+await fileModuleService.deleteAssets(asset.id)
+```
+
+An asset can only be downloaded or deleted while the provider that stored its file is the configured one. Otherwise, these methods throw an error.
+
+The `createFiles`, `retrieveFile`, and `deleteFiles` methods work with the provider directly, and don't store any record.
+
 ## Configuration
 
 | Option | Type | Description | Default |

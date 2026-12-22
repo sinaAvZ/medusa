@@ -28,13 +28,22 @@ moduleIntegrationTestRunner<IFileModuleService>({
           service: FileModuleService,
         }).linkable
 
-        expect(Object.keys(linkable)).toEqual(["file"])
+        expect(Object.keys(linkable)).toEqual(["asset", "file"])
 
         Object.keys(linkable).forEach((key) => {
           delete linkable[key].toJSON
         })
 
         expect(linkable).toEqual({
+          asset: {
+            id: {
+              entity: "Asset",
+              field: "asset",
+              linkable: "asset_id",
+              primaryKey: "id",
+              serviceName: "file",
+            },
+          },
           file: {
             id: {
               entity: "File",

@@ -3,8 +3,19 @@ import { Readable } from "stream"
 import { FindConfig } from "../common"
 import { IModuleService } from "../modules-sdk"
 import { Context } from "../shared-context"
-import { FileDTO, FilterableFileProps, UploadFileUrlDTO } from "./common"
-import { CreateFileDTO, GetUploadFileUrlDTO } from "./mutations"
+import {
+  AssetDTO,
+  FileDTO,
+  FilterableAssetProps,
+  FilterableFileProps,
+  UploadFileUrlDTO,
+} from "./common"
+import {
+  CreateAssetDTO,
+  CreateFileDTO,
+  GetUploadFileUrlDTO,
+  UpdateAssetDTO,
+} from "./mutations"
 import {
   IFileProvider,
   ProviderFileResultDTO,
@@ -23,6 +34,20 @@ export interface IFileModuleService extends IModuleService {
    * // TODO: perform custom actions with the provider
    */
   getProvider(): IFileProvider
+
+  /**
+   * This method returns the ID that the configured File Module Provider is registered with. It's made up of
+   * the provider's identifier and the `id` set in `medusa-config.ts`. Compare it with an asset's `provider_id`
+   * to check whether the asset's file can be downloaded or deleted.
+   *
+   * @since 2.26.0
+   *
+   * @returns {string} The registered ID of the File Module Provider.
+   *
+   * @example
+   * const providerId = fileModuleService.getActiveProviderId() // "s3_s3"
+   */
+  getActiveProviderId(): string
 
   /**
    * This method uploads files to the designated file storage system.
@@ -218,4 +243,198 @@ export interface IFileModuleService extends IModuleService {
     url: string
     fileKey: string
   }>
+
+  /**
+   * This method uploads files to the configured File Module Provider and creates an asset for each of them. If the assets
+   * can't be created, the uploaded files are deleted from the provider.
+   *
+   * @since 2.26.0
+   *
+   * @param {CreateAssetDTO[]} data - The assets to be created.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<AssetDTO[]>} The created assets.
+   *
+   * @example
+   * const [asset] = await fileModuleService.createAssets([{
+   *   filename: "product.png",
+   *   mime_type: "image/png",
+   *   content: "somecontent", // base64 string
+   *   alt_text: "A red shirt",
+   * }])
+   */
+  createAssets(
+    data: CreateAssetDTO[],
+    sharedContext?: Context
+  ): Promise<AssetDTO[]>
+
+  /**
+   * This method uploads a file to the configured File Module Provider and creates an asset for it. If the asset can't be
+   * created, the uploaded file is deleted from the provider.
+   *
+   * @since 2.26.0
+   *
+   * @param {CreateAssetDTO} data - The asset to be created.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<AssetDTO>} The created asset.
+   *
+   * @example
+   * const asset = await fileModuleService.createAssets({
+   *   filename: "product.png",
+   *   mime_type: "image/png",
+   *   content: "somecontent", // base64 string
+   *   alt_text: "A red shirt",
+   * })
+   */
+  createAssets(data: CreateAssetDTO, sharedContext?: Context): Promise<AssetDTO>
+
+  /**
+   * This method retrieves an asset by its ID.
+   *
+   * @since 2.26.0
+   *
+   * @param {string} id - The ID of the asset.
+   * @param {FindConfig<AssetDTO>} config - The configurations determining how the asset is retrieved. Its properties, such as `select` or `relations`, accept the
+   * attributes or relations associated with an asset.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<AssetDTO>} The retrieved asset.
+   *
+   * @example
+   * const asset = await fileModuleService.retrieveAsset("asset_123")
+   */
+  retrieveAsset(
+    id: string,
+    config?: FindConfig<AssetDTO>,
+    sharedContext?: Context
+  ): Promise<AssetDTO>
+
+  /**
+   * This method retrieves a list of assets based on optional filters and configuration.
+   *
+   * @since 2.26.0
+   *
+   * @param {FilterableAssetProps} filters - The filters to apply on the retrieved assets.
+   * @param {FindConfig<AssetDTO>} config - The configurations determining how the assets are retrieved. Its properties, such as `select` or `relations`, accept the
+   * attributes or relations associated with an asset.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<AssetDTO[]>} The list of assets.
+   *
+   * @example
+   * const assets = await fileModuleService.listAssets({
+   *   mime_type: "image/png",
+   * })
+   */
+  listAssets(
+    filters?: FilterableAssetProps,
+    config?: FindConfig<AssetDTO>,
+    sharedContext?: Context
+  ): Promise<AssetDTO[]>
+
+  /**
+   * This method retrieves a paginated list of assets along with the total count of available assets satisfying the provided filters.
+   *
+   * @since 2.26.0
+   *
+   * @param {FilterableAssetProps} filters - The filters to apply on the retrieved assets.
+   * @param {FindConfig<AssetDTO>} config - The configurations determining how the assets are retrieved. Its properties, such as `select` or `relations`, accept the
+   * attributes or relations associated with an asset.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<[AssetDTO[], number]>} The list of assets along with their total count.
+   *
+   * @example
+   * const [assets, count] = await fileModuleService.listAndCountAssets(
+   *   {},
+   *   { take: 20, skip: 0 }
+   * )
+   */
+  listAndCountAssets(
+    filters?: FilterableAssetProps,
+    config?: FindConfig<AssetDTO>,
+    sharedContext?: Context
+  ): Promise<[AssetDTO[], number]>
+
+  /**
+   * This method updates existing assets. Only the filename, alternative text, and metadata can be updated. Any other
+   * attribute is ignored.
+   *
+   * @since 2.26.0
+   *
+   * @param {UpdateAssetDTO[]} data - The attributes to update in the assets.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<AssetDTO[]>} The updated assets.
+   *
+   * @example
+   * const [asset] = await fileModuleService.updateAssets([{
+   *   id: "asset_123",
+   *   alt_text: "A blue shirt",
+   * }])
+   */
+  updateAssets(
+    data: UpdateAssetDTO[],
+    sharedContext?: Context
+  ): Promise<AssetDTO[]>
+
+  /**
+   * This method updates an existing asset. Only the filename, alternative text, and metadata can be updated. Any other
+   * attribute is ignored.
+   *
+   * @since 2.26.0
+   *
+   * @param {UpdateAssetDTO} data - The attributes to update in the asset.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<AssetDTO>} The updated asset.
+   *
+   * @example
+   * const asset = await fileModuleService.updateAssets({
+   *   id: "asset_123",
+   *   alt_text: "A blue shirt",
+   * })
+   */
+  updateAssets(data: UpdateAssetDTO, sharedContext?: Context): Promise<AssetDTO>
+
+  /**
+   * This method permanently deletes assets and their files from the File Module Provider's storage.
+   * It throws an error, without deleting anything, if a file was stored by a provider
+   * other than the configured one. If the provider fails to delete the files, the assets are kept so that you can retry.
+   *
+   * @since 2.26.0
+   *
+   * @param {string[]} ids - The IDs of the assets.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<void>} Resolves when the assets and their files are deleted successfully.
+   *
+   * @example
+   * await fileModuleService.deleteAssets(["asset_123"])
+   */
+  deleteAssets(ids: string[], sharedContext?: Context): Promise<void>
+
+  /**
+   * This method permanently deletes an asset and its file from the File Module Provider's storage.
+   * It throws an error, without deleting anything, if the file was stored by a provider
+   * other than the configured one. If the provider fails to delete the file, the asset is kept so that you can retry.
+   *
+   * @since 2.26.0
+   *
+   * @param {string} id - The ID of the asset.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<void>} Resolves when the asset and its file are deleted successfully.
+   *
+   * @example
+   * await fileModuleService.deleteAssets("asset_123")
+   */
+  deleteAssets(id: string, sharedContext?: Context): Promise<void>
+
+  /**
+   * This method retrieves a URL to download an asset's file. For some providers, such as S3, it's a temporary presigned URL.
+   * It throws an error if the file was stored by a provider other than the configured one.
+   *
+   * @since 2.26.0
+   *
+   * @param {string} id - The ID of the asset.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<string>} The download URL of the asset's file.
+   *
+   * @example
+   * const url = await fileModuleService.retrieveAssetDownloadUrl("asset_123")
+   */
+  retrieveAssetDownloadUrl(id: string, sharedContext?: Context): Promise<string>
 }

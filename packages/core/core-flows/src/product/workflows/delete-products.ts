@@ -63,6 +63,7 @@ export const deleteProductsWorkflow = createWorkflow(
         "variants.inventory.variants.id",
         "options.id",
         "options.is_exclusive",
+        "images.id",
       ],
       filters: {
         id: input.ids,
@@ -133,12 +134,19 @@ export const deleteProductsWorkflow = createWorkflow(
       input: toDeleteInventoryItemIds,
     })
 
+    const imageIds = transform({ productsToDelete }, (data) =>
+      data.productsToDelete.flatMap((product) =>
+        (product.images ?? []).map((image) => image.id)
+      )
+    )
+
     const [, deletedProduct] = parallelize(
       removeRemoteLinkStep({
         [Modules.PRODUCT]: {
           variant_id: allVariantsIds,
           product_variant_id: allVariantsIds,
           product_id: input.ids,
+          product_image_id: imageIds,
         },
       }).config({ name: "remove-product-variant-link-step" }),
       deleteProductsStep(input.ids)

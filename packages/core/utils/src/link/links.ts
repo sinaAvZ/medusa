@@ -122,6 +122,12 @@ export const LINKS = {
     Modules.FULFILLMENT,
     "shipping_profile_id"
   ),
+  ProductImageAsset: composeLinkName(
+    Modules.PRODUCT,
+    "product_image_id",
+    Modules.FILE,
+    "asset_id"
+  ),
   CustomerAccountHolder: composeLinkName(
     Modules.CUSTOMER,
     "customer_id",

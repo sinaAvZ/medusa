@@ -347,6 +347,51 @@ medusaIntegrationTestRunner({
       })
     })
 
+    describe("DELETE /admin/assets/:id for an asset used by a product image", () => {
+      it("is rejected until the image is removed from the product", async () => {
+        const asset = await createAsset()
+        const { product } = (
+          await api.post(
+            "/admin/products",
+            {
+              title: "Shirt",
+              options: [{ title: "size", values: ["large"] }],
+              images: [{ asset_id: asset.id }],
+            },
+            adminHeaders
+          )
+        ).data
+
+        const { response } = await api
+          .delete(`/admin/assets/${asset.id}`, adminHeaders)
+          .catch((e) => e)
+
+        expect(response.status).toEqual(400)
+        expect(response.data.type).toEqual("not_allowed")
+        expect(await fileExists(asset.file_id)).toEqual(true)
+
+        await api.post(
+          `/admin/products/${product.id}`,
+          { images: [] },
+          adminHeaders
+        )
+        expect(await fileExists(asset.file_id)).toEqual(true)
+
+        const deletion = await api.delete(
+          `/admin/assets/${asset.id}`,
+          adminHeaders
+        )
+
+        expect(deletion.status).toEqual(200)
+        expect(await fileExists(asset.file_id)).toEqual(false)
+
+        const { response: error } = await api
+          .get(`/admin/assets/${asset.id}`, adminHeaders)
+          .catch((e) => e)
+        expect(error.status).toEqual(404)
+      })
+    })
+
     describe("GET /admin/assets/:id/usages", () => {
       it("returns an empty list for an asset without links", async () => {
         const asset = await createAsset()

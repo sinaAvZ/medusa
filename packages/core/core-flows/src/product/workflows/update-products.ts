@@ -4,6 +4,7 @@ import { updateProductsStep } from "../steps/update-products"
 import {
   AdditionalData,
   CreateMoneyAmountDTO,
+  ProductImageWorkflowInputDTO,
   ProductTypes,
   UpdateProductVariantWorkflowInputDTO,
 } from "@medusajs/framework/types"
@@ -32,6 +33,12 @@ import {
 import { upsertVariantPricesWorkflow } from "./upsert-variant-prices"
 import { createProductVariantsDefaultInventoryStep } from "../steps/create-product-variants-default-inventory"
 import { dismissProductVariantsInventoryStep } from "../steps/dismiss-product-variants-inventory"
+import { getProductImageAssetUrlsStep } from "../steps/get-product-image-asset-urls"
+import { syncProductImageAssetLinksStep } from "../steps/sync-product-image-asset-links"
+import {
+  getImageAssetIds,
+  replaceImageAssets,
+} from "../utils/product-image-assets"
 
 /**
  * Update products that match a specified selector, along with custom data that's passed to the workflow's hooks.
@@ -44,7 +51,12 @@ export type UpdateProductsWorkflowInputSelector = {
   /**
    * The data to update the products with.
    */
-  update: Omit<ProductTypes.UpdateProductDTO, "variants"> & {
+  update: Omit<ProductTypes.UpdateProductDTO, "variants" | "images"> & {
+    /**
+     * The images to set. This replaces the products' full list of images. An image is set either by its URL
+     * or by the ID of an asset.
+     */
+    images?: ProductImageWorkflowInputDTO[]
     /**
      * The sales channels that the products are available in.
      */
@@ -68,7 +80,12 @@ export type UpdateProductsWorkflowInputProducts = {
   /**
    * The products to update.
    */
-  products: (Omit<ProductTypes.UpsertProductDTO, "variants"> & {
+  products: (Omit<ProductTypes.UpsertProductDTO, "variants" | "images"> & {
+    /**
+     * The images to set. This replaces the product's full list of images. An image is set either by its URL
+     * or by the ID of an asset.
+     */
+    images?: ProductImageWorkflowInputDTO[]
     /**
      * The sales channels that the products are available in.
      */
@@ -91,10 +108,22 @@ export type UpdateProductsWorkflowInputProducts = {
 export type UpdateProductWorkflowInput =
   UpdateProductsWorkflowInputSelector | UpdateProductsWorkflowInputProducts
 
-function prepareUpdateProductInput({
+function prepareImageAssetIds({
   input,
 }: {
   input: UpdateProductWorkflowInput
+}): string[] {
+  return getImageAssetIds(
+    "products" in input ? input.products : [input.update ?? {}]
+  )
+}
+
+function prepareUpdateProductInput({
+  input,
+  imageAssetUrls,
+}: {
+  input: UpdateProductWorkflowInput
+  imageAssetUrls: Record<string, string>
 }): UpdateProductWorkflowInput {
   if ("products" in input) {
     if (!input.products.length) {
@@ -103,7 +132,7 @@ function prepareUpdateProductInput({
 
     return {
       products: input.products.map((p) => ({
-        ...p,
+        ...replaceImageAssets(p, imageAssetUrls),
         sales_channels: undefined,
         shipping_profile_id: undefined,
         variants: p.variants?.map((v) => ({
@@ -117,7 +146,7 @@ function prepareUpdateProductInput({
   return {
     selector: input.selector,
     update: {
-      ...input.update,
+      ...replaceImageAssets(input.update ?? {}, imageAssetUrls),
       sales_channels: undefined,
       shipping_profile_id: undefined,
       variants: input.update?.variants?.map((v) => ({
@@ -154,7 +183,14 @@ function preparePreviousProductsQuery({
   const hasImages = updates.some((update) => !!update.images)
 
   const fields = hasImages
-    ? ["id", "thumbnail", "images.url", "variants.id", "variants.thumbnail"]
+    ? [
+        "id",
+        "thumbnail",
+        "images.id",
+        "images.url",
+        "variants.id",
+        "variants.thumbnail",
+      ]
     : ["id", "variants.id"]
 
   if ("products" in input) {
@@ -206,6 +242,28 @@ function findRemovedImageUrls({
 
     return urls.length ? [{ product_id: previousProduct.id, urls }] : []
   })
+}
+
+// Only products updating their images can have image links to create or dismiss.
+function prepareImageAssetLinksSync({
+  input,
+  previousProducts,
+  updatedProducts,
+}: {
+  input: UpdateProductWorkflowInput
+  previousProducts: ProductTypes.ProductDTO[]
+  updatedProducts: ProductTypes.ProductDTO[]
+}): { product_ids: string[]; previous_image_ids: string[] } {
+  const getProductUpdate = getProductUpdateResolver(input)
+  const updatesImages = (product: ProductTypes.ProductDTO) =>
+    !!getProductUpdate(product.id)?.images
+
+  return {
+    product_ids: updatedProducts.filter(updatesImages).map((p) => p.id),
+    previous_image_ids: previousProducts
+      .filter(updatesImages)
+      .flatMap((p) => (p.images ?? []).map((image) => image.id)),
+  }
 }
 
 // This helper finds the products and variants whose thumbnail is a removed image, unless the update sets the thumbnail.
@@ -600,8 +658,22 @@ export const updateProductsWorkflow = createWorkflow(
       }
     )
 
-    const toUpdateInput = transform({ input }, prepareUpdateProductInput)
+    const imageAssetIds = transform({ input }, prepareImageAssetIds)
+    const imageAssetUrls = getProductImageAssetUrlsStep({
+      asset_ids: imageAssetIds,
+    })
+
+    const toUpdateInput = transform(
+      { input, imageAssetUrls },
+      prepareUpdateProductInput
+    )
     const productsAfterUpdate = updateProductsStep(toUpdateInput)
+
+    const imageAssetLinksSync = transform(
+      { input, previousProducts, updatedProducts: productsAfterUpdate },
+      prepareImageAssetLinksSync
+    )
+    syncProductImageAssetLinksStep(imageAssetLinksSync)
 
     const removedImageUrls = transform(
       { input, previousProducts, updatedProducts: productsAfterUpdate },

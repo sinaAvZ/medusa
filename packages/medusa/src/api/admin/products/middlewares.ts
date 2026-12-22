@@ -51,14 +51,20 @@ type ProductWritesByOperation = {
   create: {
     variants?: { inventory_items?: unknown[] }[]
     sales_channels?: unknown[]
+    images?: { asset_id?: string }[]
   }[]
-  update: { variants?: unknown[]; sales_channels?: unknown[] }[]
+  update: {
+    variants?: unknown[]
+    sales_channels?: unknown[]
+    images?: { asset_id?: string }[]
+  }[]
 }
 
 /**
  * Guards the resources a product payload writes through nested fields with the
  * policies of their dedicated routes. Updating `variants` or `sales_channels`
- * replaces the whole set, so it may create, update, and delete variants.
+ * replaces the whole set, so it may create, update, and delete variants. Using
+ * an asset as an image by its ID reads the asset.
  */
 const authorizeNestedProductWrites = <TBody>(
   getProducts: (body: TBody) => ProductWritesByOperation
@@ -101,6 +107,15 @@ const authorizeNestedProductWrites = <TBody>(
         )
       },
       { resource: "sales_channel", operation: PolicyOperation.update }
+    ),
+    authorizeIfNecessary<TBody>(
+      (req) => {
+        const { create, update } = products(req)
+        return [...create, ...update].some((p) =>
+          p.images?.some((image) => image.asset_id !== undefined)
+        )
+      },
+      { resource: "asset", operation: PolicyOperation.read }
     ),
   ]
 }

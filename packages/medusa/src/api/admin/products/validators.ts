@@ -234,6 +234,18 @@ export const IdAssociation = z.object({
   id: z.string(),
 })
 
+const ProductImage = z.object({
+  url: z.string().optional(),
+  asset_id: z.string().optional(),
+})
+
+const hasImageSource = (image: z.infer<typeof ProductImage>) =>
+  image.url !== undefined || image.asset_id !== undefined
+
+const missingImageSource = {
+  message: "Either 'url' or 'asset_id' is required for an image",
+}
+
 export type AdminCreateProductType = z.infer<typeof CreateProduct>
 export const CreateProduct = z
   .object({
@@ -242,7 +254,9 @@ export const CreateProduct = z
     description: z.string().nullish(),
     is_giftcard: booleanString().optional().default(false),
     discountable: booleanString().optional().default(true),
-    images: z.array(z.object({ url: z.string() })).optional(),
+    images: z
+      .array(ProductImage.refine(hasImageSource, missingImageSource))
+      .optional(),
     thumbnail: z.string().nullish(),
     handle: z.string().optional(),
     status: statusEnum.nullish().default(ProductStatus.DRAFT),
@@ -303,7 +317,12 @@ export const UpdateProduct = z
     subtitle: z.string().nullish(),
     description: z.string().nullish(),
     images: z
-      .array(z.object({ id: z.string().optional(), url: z.string() }))
+      .array(
+        ProductImage.extend({ id: z.string().optional() }).refine(
+          hasImageSource,
+          missingImageSource
+        )
+      )
       .optional(),
     thumbnail: z.string().nullish(),
     handle: z.string().optional(),

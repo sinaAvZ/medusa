@@ -141,6 +141,91 @@ medusaIntegrationTestRunner({
           delete: 200,
         })
       })
+
+      describe("when a product uses an asset as an image", () => {
+        const productPolicies = [
+          "product:read",
+          "product:create",
+          "product:update",
+          "product:delete",
+        ]
+        const productManagerHeaders = { headers: {} }
+        let product
+
+        const buildProduct = (title: string) => ({
+          title,
+          options: [{ title: "size", values: ["large"] }],
+        })
+
+        beforeEach(async () => {
+          product = (
+            await api.post(
+              "/admin/products",
+              buildProduct("Existing shirt"),
+              adminHeaders
+            )
+          ).data.product
+        })
+
+        const writeProducts = async (image: {
+          url?: string
+          asset_id?: string
+        }) => {
+          const images = [image]
+          const requests = {
+            create: ["", { ...buildProduct("New shirt"), images }],
+            update: [`/${product.id}`, { images }],
+            batchCreate: [
+              "/batch",
+              { create: [{ ...buildProduct("Batch shirt"), images }] },
+            ],
+            batchUpdate: ["/batch", { update: [{ id: product.id, images }] }],
+          }
+
+          const statuses: Record<string, number> = {}
+          for (const [name, [route, body]] of Object.entries(requests)) {
+            const response = await api
+              .post(`/admin/products${route}`, body, productManagerHeaders)
+              .catch((e) => e.response)
+            statuses[name] = response.status
+          }
+          return statuses
+        }
+
+        const allStatuses = (status: number) => ({
+          create: status,
+          update: status,
+          batchCreate: status,
+          batchUpdate: status,
+        })
+
+        it("forbids asset IDs but allows URLs without asset:read", async () => {
+          await createUserWithPolicies(
+            productManagerHeaders,
+            "product-manager",
+            productPolicies
+          )
+
+          expect(await writeProducts({ asset_id: asset.id })).toEqual(
+            allStatuses(403)
+          )
+          expect(await writeProducts({ url: asset.url })).toEqual(
+            allStatuses(200)
+          )
+        })
+
+        it("allows asset IDs with asset:read", async () => {
+          await createUserWithPolicies(
+            productManagerHeaders,
+            "product-manager",
+            [...productPolicies, "asset:read"]
+          )
+
+          expect(await writeProducts({ asset_id: asset.id })).toEqual(
+            allStatuses(200)
+          )
+        })
+      })
     })
   },
 })

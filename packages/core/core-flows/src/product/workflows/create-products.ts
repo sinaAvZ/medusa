@@ -22,6 +22,12 @@ import {
 import { createRemoteLinkStep, emitEventStep } from "../../common"
 import { associateProductsWithSalesChannelsStep } from "../../sales-channel"
 import { createProductsStep } from "../steps/create-products"
+import { getProductImageAssetUrlsStep } from "../steps/get-product-image-asset-urls"
+import { syncProductImageAssetLinksStep } from "../steps/sync-product-image-asset-links"
+import {
+  getImageAssetIds,
+  replaceImageAssets,
+} from "../utils/product-image-assets"
 import { createProductVariantsWorkflow } from "./create-product-variants"
 
 /**
@@ -163,13 +169,20 @@ export const createProductsWorkflowId = "create-products"
 export const createProductsWorkflow = createWorkflow(
   createProductsWorkflowId,
   (input: WorkflowData<CreateProductsWorkflowInput>) => {
+    const imageAssetIds = transform({ input }, (data) =>
+      getImageAssetIds(data.input.products)
+    )
+    const imageAssetUrls = getProductImageAssetUrlsStep({
+      asset_ids: imageAssetIds,
+    })
+
     // Passing prices to the product module will fail, we want to keep them for after the product is created.
     const { products: productWithoutExternalRelations } = transform(
-      { input },
+      { input, imageAssetUrls },
       (data) => {
         const productsData = data.input.products.map((p) => {
           return {
-            ...p,
+            ...replaceImageAssets(p, data.imageAssetUrls),
             sales_channels: undefined,
             shipping_profile_id: undefined,
             variants: undefined,
@@ -183,6 +196,14 @@ export const createProductsWorkflow = createWorkflow(
     validateProductInputStep({ products: input.products })
 
     const createdProducts = createProductsStep(productWithoutExternalRelations)
+
+    const productIdsWithImages = transform({ input, createdProducts }, (data) =>
+      data.createdProducts
+        .filter((_, i) => !!data.input.products[i].images?.length)
+        .map((product) => product.id)
+    )
+
+    syncProductImageAssetLinksStep({ product_ids: productIdsWithImages })
 
     const salesChannelLinks = transform({ input, createdProducts }, (data) => {
       return data.createdProducts

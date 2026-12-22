@@ -212,9 +212,16 @@ export interface AdminCreateProduct {
    */
   images?: {
     /**
-     * The image's URL.
+     * The image's URL. Required if `asset_id` isn't provided.
      */
-    url: string
+    url?: string
+    /**
+     * The ID of an uploaded asset to use as the image. The image's URL is set to
+     * the asset's URL, and `url` is ignored. The asset must be public.
+     *
+     * @since 2.26.0
+     */
+    asset_id?: string
   }[]
   /**
    * The product's thumbnail URL.
@@ -447,9 +454,16 @@ export interface AdminUpdateProduct {
      */
     id?: string
     /**
-     * The image's URL.
+     * The image's URL. Required if `asset_id` isn't provided.
      */
-    url: string
+    url?: string
+    /**
+     * The ID of an uploaded asset to use as the image. The image's URL is set to
+     * the asset's URL, and `url` is ignored. The asset must be public.
+     *
+     * @since 2.26.0
+     */
+    asset_id?: string
   }[]
   /**
    * The product's thumbnail URL.

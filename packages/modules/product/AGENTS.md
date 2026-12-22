@@ -27,7 +27,7 @@ await productModuleService.createProducts({
 
 **Events**: `ProductEvents` from `@medusajs/framework/utils`. Category events (`product.product-category.created/updated/deleted`) are built explicitly in `src/utils/events.ts`; the rest (`product.product.*`, `product.product-variant.*`, ...) are emitted by `MedusaService` from ORM hooks. The Index Module's default schema listens to product and variant events.
 
-**Module links** (in `packages/modules/link-modules`): `product_sales_channel`, `product_shipping_profile` (one profile per product), `product_variant_inventory_item` (with `required_quantity`), `product_variant_price_set` (deleting the variant cascades to the price set). Read-only: cart / order line items -> `product` / `variant`, and product translations.
+**Module links** (in `packages/modules/link-modules`): `product_sales_channel`, `product_shipping_profile` (one profile per product), `product_variant_inventory_item` (with `required_quantity`), `product_variant_price_set` (deleting the variant cascades to the price set), `product_image_asset` (optional, at most one File Module asset per image; the product workflows link an image to the asset with the same URL, and removing the image only removes the link). Read-only: cart / order line items -> `product` / `variant`, and product translations.
 
 Docs: https://docs.medusajs.com/resources/commerce-modules/product.md, https://docs.medusajs.com/resources/commerce-modules/product/links-to-other-modules.md, https://docs.medusajs.com/resources/commerce-modules/product/variant-inventory.md, https://docs.medusajs.com/resources/commerce-modules/product/guides/price.md, https://docs.medusajs.com/resources/commerce-modules/product/extend.md
 

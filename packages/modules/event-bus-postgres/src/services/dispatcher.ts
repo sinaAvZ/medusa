@@ -62,9 +62,13 @@ const SAMPLES: Record<QueueStatus, { sql: string; everyMs: number }> = {
 // the statements queued behind it.
 const SAMPLE_TIMEOUT_MS = 1_000
 const MAX_ERROR_LENGTH = 4000
+const MAX_SUBSCRIBER_ERROR_LENGTH = 2000
+
 // The metrics label of subscribers registered without a `subscriberId`, whose
 // generated ids differ per process.
 const ANONYMOUS_SUBSCRIBER = "anonymous"
+
+type SubscriberError = EventBusTypes.EventSubscriberErrorDTO & { id: string }
 
 export type DispatcherOptions = {
   client: SqlClient
@@ -514,7 +518,7 @@ export class Dispatcher {
       .subscribersOf(row.event_name)
       .filter(({ id }) => !completed.has(id))
     const event = this.options.toEvent(row)
-    const errors: string[] = []
+    const errors: SubscriberError[] = []
     const stillRunning: Promise<unknown>[] = []
 
     await Promise.all(
@@ -536,7 +540,15 @@ export class Dispatcher {
           logger.warn(
             `An error occurred while processing ${row.event_name} in subscriber ${id}: ${errorMessage(error)}`
           )
-          errors.push(`${id}: ${errorMessage(error)}`)
+          errors.push({
+            id,
+            subscriber_id: generatedId ? null : id,
+            message: storableText(errorMessage(error)),
+            stack:
+              error instanceof Error && error.stack
+                ? storableText(error.stack)
+                : null,
+          })
         }
       })
     )
@@ -581,7 +593,11 @@ export class Dispatcher {
         JSON.stringify([...completed]),
         dead,
         Math.round(delayMs),
-        errors.join("\n").slice(0, MAX_ERROR_LENGTH),
+        errors
+          .map(({ id, message }) => `${id}: ${message}`)
+          .join("\n")
+          .slice(0, MAX_ERROR_LENGTH),
+        JSON.stringify(errors.map(({ id: _id, ...error }) => error)),
       ],
       dead
     )
@@ -750,6 +766,16 @@ export class Dispatcher {
       }
     }
   }
+}
+
+/**
+ * jsonb rejects a NUL, and half of a character that truncating cut in two,
+ * which would lose the whole write.
+ */
+function storableText(text: string) {
+  return Buffer.from(
+    text.slice(0, MAX_SUBSCRIBER_ERROR_LENGTH).replaceAll("\0", "")
+  ).toString()
 }
 
 function errorMessage(error: unknown) {

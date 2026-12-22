@@ -239,10 +239,13 @@ export type ListDeadLettersOptions = {
 }
 
 /**
- * The Postgres event bus, with the dead-letter methods only this provider has.
+ * The Postgres event bus, with the methods only this provider has.
  * Resolve it as `container.resolve<IPostgresEventBusService>(Modules.EVENT_BUS)`.
  */
-export interface IPostgresEventBusService extends IEventBusModuleService {
+export interface IPostgresEventBusService
+  extends
+    Omit<IEventBusModuleService, keyof EventBusTypes.IEventBusStoredEvents>,
+    EventBusTypes.IEventBusStoredEvents {
   /**
    * Lists events whose delivery failed for good, newest first. They are kept
    * for `deadLetterRetentionDays`.
@@ -253,7 +256,8 @@ export interface IPostgresEventBusService extends IEventBusModuleService {
   /**
    * Queues dead letters for delivery again, with their attempts reset. Only
    * the subscribers that had not succeeded run. Returns the ids that were
-   * dead letters.
+   * dead letters. One with no registered subscriber left to run is dropped as
+   * delivered; `retryFailedEvents` keeps it instead.
    */
   retryDeadLetters(ids: string[]): Promise<string[]>
   /**

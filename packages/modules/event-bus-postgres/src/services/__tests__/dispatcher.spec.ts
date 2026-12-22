@@ -269,9 +269,9 @@ describe("Dispatcher", () => {
     expect(
       queries.find(({ sql }) => sql === DELETE_AND_CLAIM_NEXT)?.params
     ).toEqual(["a", "evbus_owner", 10_500])
-    expect(
-      transactions.filter((t) => t.includes(LOCK_ORDERING_KEYS))
-    ).toEqual([[LOCK_ORDERING_KEYS, DELETE_DELIVERED, PROMOTE_HEADS]])
+    expect(transactions.filter((t) => t.includes(LOCK_ORDERING_KEYS))).toEqual([
+      [LOCK_ORDERING_KEYS, DELETE_DELIVERED, PROMOTE_HEADS],
+    ])
   })
 
   it("claims nothing in place of an event delivered while stopping", async () => {
